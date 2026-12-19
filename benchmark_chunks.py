@@ -1,13 +1,25 @@
 """比较同一核函数的显式和分块实现，测量前向与反向传播。"""
-import json
+import platform
 import statistics
 import time
 from functools import partial
-from pathlib import Path
 
 import torch
 
 from attention import chunked_kernel, dense_kernel
+from chunk_results import save_run
+
+
+def cpu_name():
+    if platform.system() == "Windows":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+        except OSError:
+            pass
+    return platform.processor() or platform.machine()
 
 
 def run(fn, inputs, upstream):
@@ -30,7 +42,8 @@ def saved_bytes(fn, inputs):
 
 
 def evaluate():
-    torch.manual_seed(42)
+    seed, warmups, rounds = 42, 3, 12
+    torch.manual_seed(seed)
     torch.set_num_threads(1)
     rows = []
     for length in (128, 512, 1024, 2048):
@@ -42,10 +55,10 @@ def evaluate():
         for size in (32, 64, 128):
             methods[str(size)] = partial(chunked_kernel, chunk_size=size)
         samples = {name: [] for name in methods}
-        for _ in range(3):
+        for _ in range(warmups):
             for fn in methods.values():
                 run(fn, inputs, upstream)
-        for i in range(12):
+        for i in range(rounds):
             names = list(methods)
             for name in names[i % 4:] + names[:i % 4]:
                 start = time.perf_counter_ns()
@@ -57,15 +70,16 @@ def evaluate():
             for key, a, b in zip(("output", "dq", "dk", "dv"), actual, reference):
                 torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)
                 errors[key] = (a - b).abs().max().item()
-            row = dict(length=length, method=name, max_errors=errors,
+            row = dict(length=length, shape=shape, method=name, max_errors=errors,
                        saved_bytes=saved_bytes(fn, inputs),
+                       quartiles_ms=statistics.quantiles(samples[name], n=4, method="inclusive"),
                        median_ms=statistics.median(samples[name]), samples_ms=samples[name])
             rows.append(row)
             print(length, name, round(row["median_ms"], 3), row["saved_bytes"]/2**20, max(errors.values()))
-    return dict(torch=str(torch.__version__), seed=42, threads=1, rows=rows)
+    return dict(torch=str(torch.__version__), seed=seed, threads=torch.get_num_threads(),
+                cpu=cpu_name(), dtype=str(inputs[0].dtype), warmups=warmups, rounds=rounds,
+                rows=rows)
 
 
 if __name__ == "__main__":
-    Path("results").mkdir(exist_ok=True)
-    Path("results/chunks.json").write_text(json.dumps(evaluate(), indent=2),
-                                          encoding="utf-8", newline="\n")
+    save_run("chunks.json", evaluate())

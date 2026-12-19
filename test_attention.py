@@ -61,6 +61,11 @@ class AttentionTests(unittest.TestCase):
             torch.testing.assert_close(expected[:, :, :prefix], actual[:, :, :prefix],
                                        atol=0, rtol=0)
 
+    def test_chunk_rejects_empty_sequence(self):
+        empty = [x[..., :0, :] for x in self.inputs]
+        with self.assertRaisesRegex(ValueError, "空序列"):
+            chunked_kernel(*empty)
+
     def test_invalid_chunk(self):
         with self.assertRaises(ValueError):
             chunked_kernel(*self.inputs, chunk_size=0)

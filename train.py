@@ -11,6 +11,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from attention import chunked_kernel, dense_kernel, recurrent
+from chunk_results import save_run
 
 URL = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
 SHA = "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
@@ -122,8 +123,10 @@ def train(args):
         print(metrics, flush=True)
         result[method] = metrics
     Path("results").mkdir(exist_ok=True)
-    prefix = "chunked" if args.chunked else "train"
-    Path(f"results/{prefix}_{args.seed}.json").write_text(
+    if args.chunked:
+        save_run(f"chunked_{args.seed}.json", result)
+        return
+    Path(f"results/train_{args.seed}.json").write_text(
         json.dumps(result, indent=2), encoding="utf-8", newline="\n")
 
 

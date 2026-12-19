@@ -48,6 +48,8 @@ def chunked_kernel(q, k, v, chunk_size=64):
     if chunk_size < 1:
         raise ValueError("块大小必须为正")
     length = q.size(-2)
+    if length == 0:
+        raise ValueError("分块注意力不接受空序列")
     size = min(length, chunk_size)
 
     def blocks(x):
