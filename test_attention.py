@@ -1,7 +1,7 @@
 import unittest
 import torch
 
-from attention import dense_kernel, prefill, recurrent, step
+from attention import chunked_kernel, dense_kernel, prefill, recurrent, step
 
 
 class AttentionTests(unittest.TestCase):
@@ -39,6 +39,33 @@ class AttentionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             step(*self.inputs)
 
+
+    def test_chunk_gradients_and_padding(self):
+        upstream = torch.randn(2, 3, 17, 5, dtype=torch.float64)
+        expected = dense_kernel(*self.inputs)
+        gradients = torch.autograd.grad(expected, self.inputs, upstream)
+        for size in (1, 4, 8, 17, 32):
+            with self.subTest(size=size):
+                actual = chunked_kernel(*self.inputs, chunk_size=size)
+                torch.testing.assert_close(actual, expected, atol=1e-12, rtol=1e-12)
+                for a, b in zip(torch.autograd.grad(actual, self.inputs, upstream), gradients):
+                    torch.testing.assert_close(a, b, atol=1e-12, rtol=1e-12)
+
+    def test_chunk_causality(self):
+        expected = chunked_kernel(*self.inputs, chunk_size=4)
+        for prefix in (3, 4, 5, 16):
+            changed = [x.detach().clone() for x in self.inputs]
+            for x in changed:
+                x[:, :, prefix:] += 10
+            actual = chunked_kernel(*changed, chunk_size=4)
+            torch.testing.assert_close(expected[:, :, :prefix], actual[:, :, :prefix],
+                                       atol=0, rtol=0)
+
+    def test_invalid_chunk(self):
+        with self.assertRaises(ValueError):
+            chunked_kernel(*self.inputs, chunk_size=0)
+
+
 class ModelTests(unittest.TestCase):
     def test_model_equivalence_and_causality(self):
         from train import Model, T
@@ -48,10 +75,11 @@ class ModelTests(unittest.TestCase):
         tokens = torch.randint(65, (2, T))
         with torch.no_grad():
             expected = model(tokens, "kernel")
-            actual = model(tokens, "recurrent")
-            torch.testing.assert_close(expected, actual, atol=1e-5, rtol=1e-5)
+            for method in ("recurrent", "chunked"):
+                actual = model(tokens, method)
+                torch.testing.assert_close(expected, actual, atol=1e-5, rtol=1e-5)
             changed = tokens.clone()
             changed[:, 32:] = (changed[:, 32:] + 1) % 65
-            for method in ("softmax", "kernel", "recurrent"):
+            for method in ("softmax", "kernel", "recurrent", "chunked"):
                 torch.testing.assert_close(model(tokens, method)[:, :32],
                                            model(changed, method)[:, :32], rtol=0, atol=0)

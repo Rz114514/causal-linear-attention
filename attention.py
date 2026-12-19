@@ -41,3 +41,29 @@ def recurrent(q, k, v):
         y, state = step(*inputs, state)
         outputs.append(y)
     return torch.cat(outputs, dim=-2)
+
+
+def chunked_kernel(q, k, v, chunk_size=64):
+    """块内使用因果矩阵，块间用前缀和传递历史，保留完整梯度。"""
+    if chunk_size < 1:
+        raise ValueError("块大小必须为正")
+    length = q.size(-2)
+    size = min(length, chunk_size)
+
+    def blocks(x):
+        padded = F.pad(x, (0, 0, 0, (-length) % size))
+        return padded.unflatten(-2, (-1, size))
+
+    def exclusive_sum(x):
+        # 第 i 块只能读取第 0 到 i-1 块的汇总。
+        return torch.cat((torch.zeros_like(x[..., :1, :, :]),
+                          x[..., :-1, :, :].cumsum(-3)), dim=-3)
+
+    queries, keys, values = blocks(phi(q)), blocks(phi(k)), blocks(v)
+    kt = keys.transpose(-2, -1)
+    local = (queries @ kt).tril()
+    history = exclusive_sum(kt @ values)
+    normalizer = exclusive_sum(kt.sum(-1, keepdim=True))
+    numerator = local @ values + queries @ history
+    denominator = local.sum(-1, keepdim=True) + queries @ normalizer
+    return (numerator / (denominator + EPS)).flatten(-3, -2)[..., :length, :]

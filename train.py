@@ -10,7 +10,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from attention import dense_kernel, recurrent
+from attention import chunked_kernel, dense_kernel, recurrent
 
 URL = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
 SHA = "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
@@ -50,6 +50,8 @@ class Block(nn.Module):
             y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
         elif method == "kernel":
             y = dense_kernel(q, k, v)
+        elif method == "chunked":
+            y = chunked_kernel(q, k, v, chunk_size=32)
         elif method == "recurrent":
             y = recurrent(q, k, v)
         else:
@@ -86,9 +88,12 @@ def bpc(model, data, method):
 
 def train(args):
     vocab, train_ids, val, test = corpus(args.device)
-    result = dict(vars(args), torch=str(torch.__version__), vocab=vocab,
+    result = dict(steps=args.steps, seed=args.seed, device=args.device,
+                  torch=str(torch.__version__), vocab=vocab,
                   split=list(map(len, [train_ids, val, test])), window=T, batch=B)
-    for method in ("softmax", "kernel"):
+    if args.chunked:
+        result["chunk_size"] = 32
+    for method in (("chunked",) if args.chunked else ("softmax", "kernel")):
         torch.manual_seed(args.seed)
         model = Model(vocab).to(args.device)
         result["parameters"] = sum(p.numel() for p in model.parameters())
@@ -109,7 +114,7 @@ def train(args):
                 curve[i] = bpc(model, val, method)
                 print(method, i, curve[i], flush=True)
         metrics = dict(validation_bpc=curve, test_bpc=bpc(model, test, method))
-        if method == "kernel":
+        if method in ("kernel", "chunked"):
             sample = test[:T].unsqueeze(0)
             with torch.no_grad():
                 diff = model(sample, method) - model(sample, "recurrent")
@@ -117,12 +122,14 @@ def train(args):
         print(metrics, flush=True)
         result[method] = metrics
     Path("results").mkdir(exist_ok=True)
-    Path(f"results/train_{args.seed}.json").write_text(
+    prefix = "chunked" if args.chunked else "train"
+    Path(f"results/{prefix}_{args.seed}.json").write_text(
         json.dumps(result, indent=2), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--chunked", action="store_true", help="仅训练块大小为 32 的分块模型")
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu")
