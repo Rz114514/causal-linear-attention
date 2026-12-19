@@ -1,0 +1,48 @@
+{
+  "torch": "2.7.1+cpu",
+  "max_error": 4.76837158203125e-07,
+  "rows": [
+    {
+      "history": 128,
+      "softmax_us": 18.193,
+      "linear_us": 37.95,
+      "kv_bytes": 132096,
+      "state_bytes": 16896
+    },
+    {
+      "history": 512,
+      "softmax_us": 25.944,
+      "linear_us": 37.844,
+      "kv_bytes": 525312,
+      "state_bytes": 16896
+    },
+    {
+      "history": 1024,
+      "softmax_us": 35.49,
+      "linear_us": 38.356,
+      "kv_bytes": 1049600,
+      "state_bytes": 16896
+    },
+    {
+      "history": 2048,
+      "softmax_us": 63.56,
+      "linear_us": 37.966,
+      "kv_bytes": 2098176,
+      "state_bytes": 16896
+    },
+    {
+      "history": 4096,
+      "softmax_us": 143.998,
+      "linear_us": 39.47,
+      "kv_bytes": 4195328,
+      "state_bytes": 16896
+    },
+    {
+      "history": 8192,
+      "softmax_us": 258.316,
+      "linear_us": 39.847,
+      "kv_bytes": 8389632,
+      "state_bytes": 16896
+    }
+  ]
+}

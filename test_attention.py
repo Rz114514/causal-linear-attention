@@ -1,0 +1,57 @@
+import unittest
+import torch
+
+from attention import dense_kernel, prefill, recurrent, step
+
+
+class AttentionTests(unittest.TestCase):
+    def setUp(self):
+        torch.manual_seed(42)
+        self.inputs = [torch.randn(2, 3, 17, d, dtype=torch.float64, requires_grad=True)
+                       for d in (8, 8, 5)]
+
+    def test_output_and_gradients(self):
+        a, b = [fn(*self.inputs) for fn in (dense_kernel, recurrent)]
+        torch.testing.assert_close(a, b, atol=1e-12, rtol=1e-12)
+        for x, y in zip(*(torch.autograd.grad(t.square().sum(), self.inputs) for t in (a, b))):
+            torch.testing.assert_close(x, y, atol=1e-12, rtol=1e-12)
+
+    def test_future_is_masked(self):
+        changed = [x.detach().clone() for x in self.inputs]
+        for x in changed:
+            x[:, :, 7:] += 10
+        for fn in (dense_kernel, recurrent):
+            torch.testing.assert_close(fn(*self.inputs)[:, :, :7], fn(*changed)[:, :, :7],
+                                       rtol=0, atol=0)
+
+    def test_prefill(self):
+        q, k, v = self.inputs
+        state = prefill(k[:, :, :-1], v[:, :, :-1])
+        out, new = step(q[:, :, -1:], k[:, :, -1:], v[:, :, -1:], state)
+        torch.testing.assert_close(out, dense_kernel(q, k, v)[:, :, -1:])
+        self.assertEqual([x.shape for x in state], [x.shape for x in new])
+
+    def test_zero_features(self):
+        x = torch.full((1, 1, 1, 3), -1000.)
+        torch.testing.assert_close(recurrent(x, x, x), torch.zeros_like(x))
+
+    def test_step_rejects_multiple_positions(self):
+        with self.assertRaises(ValueError):
+            step(*self.inputs)
+
+class ModelTests(unittest.TestCase):
+    def test_model_equivalence_and_causality(self):
+        from train import Model, T
+
+        torch.manual_seed(42)
+        model = Model(65).eval()
+        tokens = torch.randint(65, (2, T))
+        with torch.no_grad():
+            expected = model(tokens, "kernel")
+            actual = model(tokens, "recurrent")
+            torch.testing.assert_close(expected, actual, atol=1e-5, rtol=1e-5)
+            changed = tokens.clone()
+            changed[:, 32:] = (changed[:, 32:] + 1) % 65
+            for method in ("softmax", "kernel", "recurrent"):
+                torch.testing.assert_close(model(tokens, method)[:, :32],
+                                           model(changed, method)[:, :32], rtol=0, atol=0)
