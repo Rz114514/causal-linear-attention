@@ -19,7 +19,7 @@ def measure(fn):
         for _ in range(100):
             fn()
         times.append((time.perf_counter_ns() - start) / 100_000)
-    return statistics.median(times)
+    return times
 
 
 @torch.inference_mode()
@@ -39,8 +39,13 @@ def evaluate():
             values[:, :, -1:].copy_(v)
             return F.scaled_dot_product_attention(q, keys, values)
 
-        row = dict(history=length, softmax_us=measure(softmax),
-                   linear_us=measure(lambda: step(q, k, v, state)),
+        softmax_groups = measure(softmax)
+        linear_groups = measure(lambda: step(q, k, v, state))
+        row = dict(history=length,
+                   softmax_us=statistics.median(softmax_groups),
+                   linear_us=statistics.median(linear_groups),
+                   softmax_groups_us=softmax_groups,
+                   linear_groups_us=linear_groups,
                    kv_bytes=keys.nbytes + values.nbytes,
                    state_bytes=sum(x.nbytes for x in state))
         rows.append(row)
@@ -51,4 +56,5 @@ def evaluate():
 if __name__ == "__main__":
     report = evaluate()
     Path("results").mkdir(exist_ok=True)
-    Path("results/benchmark.json").write_text(json.dumps(report, indent=2))
+    Path("results/benchmark.json").write_text(
+        json.dumps(report, indent=2), encoding="utf-8", newline="\n")

@@ -117,7 +117,8 @@ def train(args):
         print(metrics, flush=True)
         result[method] = metrics
     Path("results").mkdir(exist_ok=True)
-    Path(f"results/train_{args.seed}.json").write_text(json.dumps(result, indent=2))
+    Path(f"results/train_{args.seed}.json").write_text(
+        json.dumps(result, indent=2), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
