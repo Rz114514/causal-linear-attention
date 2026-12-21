@@ -37,3 +37,20 @@ class TimingTests(unittest.TestCase):
         for row in summarize(runs):
             self.assertEqual(row["ratio_quartiles"], [1.25, 2, 3.5])
             self.assertEqual(row["linear_wins"], 2)
+
+
+class TrainingControlTests(unittest.TestCase):
+    def test_paired_training(self):
+        from noise_task import training_batch
+        clean = torch.Generator().manual_seed(123)
+        noisy = torch.Generator().manual_seed(123)
+        noise = torch.Generator().manual_seed(765)
+        for length in (32, 128, 512)*2:
+            x, slots, labels = training_batch(length, clean, None)
+            y, other_slots, other_labels = training_batch(length, noisy, noise)
+            torch.testing.assert_close(slots, other_slots)
+            torch.testing.assert_close(labels, other_labels)
+            torch.testing.assert_close(x[:, :SLOTS], y[:, :SLOTS])
+            torch.testing.assert_close(x[:, -SLOTS:], y[:, -SLOTS:])
+            self.assertTrue((x[:, SLOTS:-SLOTS] == CLASSES).all())
+            self.assertTrue((y[:, SLOTS:-SLOTS] < CLASSES).all())

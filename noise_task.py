@@ -1,4 +1,5 @@
 """延迟复制压力测试。固定消息和查询位置，仅改变间隔中的有效符号数。"""
+import argparse
 import statistics
 
 import torch
@@ -32,14 +33,22 @@ def perturb(tokens, plan, rate):
     return result
 
 
-def fit_copy(method, seed):
+def training_batch(length, rng, noise_rng):
+    tokens, slots, target = make_batch(length, BATCH, rng)
+    if noise_rng is not None:
+        tokens = perturb(tokens, noise_plan(tokens, noise_rng), 100)
+    return tokens, slots, target
+
+
+def fit_copy(method, seed, train_noise=False):
     torch.manual_seed(seed)
     model = Copier()
     opt = torch.optim.AdamW(model.parameters(), lr=0.008)
     rng = torch.Generator().manual_seed(123)
+    noise_rng = torch.Generator().manual_seed(765) if train_noise else None
     losses = []
     for i in range(300):
-        batch = make_batch(TRAIN_LENGTHS[i % len(TRAIN_LENGTHS)], BATCH, rng)
+        batch = training_batch(TRAIN_LENGTHS[i % len(TRAIN_LENGTHS)], rng, noise_rng)
         opt.zero_grad(set_to_none=True)
         loss = loss_fn(model, batch, method)
         loss.backward()
@@ -78,12 +87,12 @@ def summarize(rows):
     return summary
 
 
-def evaluate():
+def evaluate(train_noise=False):
     torch.set_num_threads(1)
     models, curves, rows = {}, [], []
     for method in METHODS:
         for seed in SEEDS:
-            models[method, seed], losses = fit_copy(method, seed)
+            models[method, seed], losses = fit_copy(method, seed, train_noise)
             curves.append(dict(method=method, seed=seed, loss_every_30=losses))
     for length in LENGTHS:
         batch = make_batch(length, TEST_N, torch.Generator().manual_seed(456))
@@ -95,9 +104,14 @@ def evaluate():
                 noisy = perturb(tokens, plan, rate)
                 rows.extend(score(models, length, rate, (noisy, slots, target), noise_seed))
     return dict(torch=str(torch.__version__), threads=1, train_lengths=TRAIN_LENGTHS,
-                train_seed=123, test_seed=456, test_n=TEST_N, slots=SLOTS, steps=300,
+                train_seed=123, train_noise_seed=765 if train_noise else None,
+                train_percent=100 if train_noise else 0, test_seed=456, test_n=TEST_N, slots=SLOTS, steps=300,
                 batch=BATCH, curves=curves, rows=rows, summary=summarize(rows))
 
 
 if __name__ == "__main__":
-    save_run("noise.json", evaluate)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--train-noise", action="store_true", help="将训练间隔全部换成随机符号")
+    args = parser.parse_args()
+    filename = "noise_trained.json" if args.train_noise else "noise.json"
+    save_run(filename, lambda: evaluate(args.train_noise))
