@@ -82,4 +82,4 @@ def evaluate():
 
 
 if __name__ == "__main__":
-    save_run("chunks.json", evaluate())
+    save_run("chunks.json", evaluate)

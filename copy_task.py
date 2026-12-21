@@ -110,9 +110,9 @@ def evaluate():
             rows.append(row)
             print(method, length, row["correct"], row["exact"], saved, row["median_ms"], flush=True)
         print(method, curve)
-    return dict(torch=str(torch.__version__), seed=42, steps=300, batch=BATCH,
+    return dict(torch=str(torch.__version__), threads=torch.get_num_threads(), seed=42, steps=300, batch=BATCH,
                 train_lengths=TRAIN_LENGTHS, test_sequences=256, slots=SLOTS, loss_every_30=curves, rows=rows)
 
 
 if __name__ == "__main__":
-    save_run("copy.json", evaluate())
+    save_run("copy.json", evaluate)

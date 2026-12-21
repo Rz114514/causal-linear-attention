@@ -84,3 +84,48 @@ class DecoderTests(unittest.TestCase):
                 token = model(ids, method)[:, -1].argmax(-1, keepdim=True)
                 ids = torch.cat((ids, token), dim=1)
             torch.testing.assert_close(generate(model, method, prompt), ids[0, -5:])
+
+class ProvenanceTests(unittest.TestCase):
+    def test_untracked_source(self):
+        import hashlib
+        import shutil
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        from chunk_results import provenance
+
+        if not shutil.which("git"):
+            self.skipTest("未安装 Git")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                subprocess.check_call(["git", *args], cwd=root,
+                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            git("init", "-q")
+            git("-c", "user.name=test", "-c", "user.email=test@example.org",
+                "commit", "--allow-empty", "--no-gpg-sign", "-qm", "初始化")
+            self.assertFalse(provenance(root)["dirty"])
+            (root / "entry.py").write_bytes(b"pass")
+            record = provenance(root)
+            self.assertTrue(record["dirty"])
+            self.assertEqual(record["untracked_python"], ["entry.py"])
+            self.assertEqual(record["source_sha256"]["entry.py"], hashlib.sha256(b"pass").hexdigest())
+
+    def test_baseline_integrity(self):
+        import tempfile
+        from pathlib import Path
+        from ablation import BASELINES, load_baseline
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "baseline.json"
+            for seed in BASELINES:
+                source = Path(__file__).parent / f"results/train_{seed}.json"
+                path.write_bytes(source.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                load_baseline(path, dict(seed=seed, torch="2.7.1+cpu"))
+                with self.assertWarns(UserWarning):
+                    load_baseline(path, dict(seed=seed, torch="2.7.1+cu128"))
+                with self.assertRaises(ValueError):
+                    load_baseline(path, dict(seed=seed, torch="other"))
+                path.write_bytes(path.read_bytes() + b" ")
+                with self.assertRaises(ValueError):
+                    load_baseline(path, dict(seed=seed))

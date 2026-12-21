@@ -1,7 +1,6 @@
 """小型字符语言模型对照实验。"""
 import argparse
 import hashlib
-import json
 import math
 import urllib.request
 from pathlib import Path
@@ -16,6 +15,7 @@ from chunk_results import save_run
 URL = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
 SHA = "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
 T, D, H, B = 64, 64, 4, 16
+LR = 0.003
 
 
 def corpus(device):
@@ -93,7 +93,7 @@ def bpc(model, data, method):
 def fit(method, args, vocab, train_ids, val, test):
     torch.manual_seed(args.seed)
     model = Model(vocab).to(args.device)
-    opt = torch.optim.AdamW(model.parameters(), lr=0.003)
+    opt = torch.optim.AdamW(model.parameters(), lr=LR)
     generator = torch.Generator().manual_seed(args.seed)
     starts = torch.randint(len(train_ids) - T, (args.steps, B, 1),
                            generator=generator).to(args.device)
@@ -130,12 +130,7 @@ def train(args):
                 metrics["max_logit_error"] = diff.abs().max().item()
         print(metrics, flush=True)
         result[method] = metrics
-    Path("results").mkdir(exist_ok=True)
-    if args.chunked:
-        save_run(f"chunked_{args.seed}.json", result)
-        return
-    Path(f"results/train_{args.seed}.json").write_text(
-        json.dumps(result, indent=2), encoding="utf-8", newline="\n")
+    return dict(result, corpus_sha256=SHA, threads=torch.get_num_threads(), lr=LR)
 
 
 if __name__ == "__main__":
@@ -145,4 +140,6 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu")
     torch.set_num_threads(4)
-    train(parser.parse_args())
+    args = parser.parse_args()
+    name = "chunked" if args.chunked else "train"
+    save_run(f"{name}_{args.seed}.json", lambda: train(args))

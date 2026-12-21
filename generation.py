@@ -11,7 +11,7 @@ from torch.nn import functional as F
 
 from attention import step
 from chunk_results import save_run
-from train import D, H, T, corpus, fit
+from train import D, H, LR, SHA, T, corpus, fit
 
 PROMPTS = ("ROMEO:\nI", "JULIET:\n", "KING:\nTh", "First Ci")
 
@@ -137,8 +137,9 @@ def evaluate():
         models[method] = model.eval()
     torch.set_num_threads(1)
     return dict(torch=str(torch.__version__), seed=args.seed, steps=args.steps, train_threads=4,
+                corpus_sha256=SHA, lr=LR,
                 decode_threads=1, training=training, rows=measure(models, data[-1], alphabet))
 
 
 if __name__ == "__main__":
-    save_run("generation.json", evaluate())
+    save_run("generation.json", evaluate)

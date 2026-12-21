@@ -1,4 +1,5 @@
 """从原始 JSON 绘制图表，命令行无界面运行。"""
+import argparse
 import json
 from pathlib import Path
 from statistics import mean, stdev
@@ -8,7 +9,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 root = Path("results")
-runs = [json.loads((root / f"train_{seed}.json").read_text()) for seed in (42, 43, 44)]
+parser = argparse.ArgumentParser()
+parser.add_argument("--train-files", type=Path, nargs=3,
+                    default=[root / f"train_{seed}.json" for seed in (42, 43, 44)])
+runs = [json.loads(path.read_text()) for path in parser.parse_args().train_files]
 bench = json.loads((root / "benchmark.json").read_text())["rows"]
 fig, axes = plt.subplots(1, 3, figsize=(12, 3.6), layout="constrained")
 for method, name, color, latency, cache in [
