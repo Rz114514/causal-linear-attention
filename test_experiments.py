@@ -48,3 +48,39 @@ class FeatureMapTests(unittest.TestCase):
             model.zero_grad(set_to_none=True)
             model(torch.arange(16).view(1, 16), method).square().mean().backward()
             self.assertTrue(all(torch.isfinite(p.grad).all() for p in model.parameters()))
+
+
+class DecoderTests(unittest.TestCase):
+    def test_incremental_logits_and_storage(self):
+        from generation import Decoder
+        from train import Model, T
+
+        torch.manual_seed(16)
+        model = Model(65).eval()
+        ids = torch.randint(65, (2, T))
+        for method in ("softmax", "kernel"):
+            decoder = Decoder(model, method)
+            self.assertEqual(decoder.cache_bytes(), 0)
+            logits = []
+            for pos, token in enumerate(ids.T, 1):
+                logits.append(decoder.advance(token))
+                expected = 2 * (1024 * pos if method == "softmax" else 8704)
+                self.assertEqual(decoder.cache_bytes(), expected)
+            torch.testing.assert_close(torch.stack(logits, 1), model(ids, method),
+                                       atol=1e-5, rtol=1e-5)
+            with self.assertRaises(ValueError):
+                decoder.advance(ids[:, 0])
+
+    def test_greedy_matches_full_prefix(self):
+        from generation import generate
+        from train import Model, T
+
+        torch.manual_seed(17)
+        model = Model(65).eval()
+        prompt = torch.arange(T - 5)
+        for method in ("softmax", "kernel"):
+            ids = prompt[None, :]
+            for _ in range(5):
+                token = model(ids, method)[:, -1].argmax(-1, keepdim=True)
+                ids = torch.cat((ids, token), dim=1)
+            torch.testing.assert_close(generate(model, method, prompt), ids[0, -5:])
