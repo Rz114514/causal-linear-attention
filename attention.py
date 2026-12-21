@@ -9,9 +9,9 @@ def phi(x):
     return F.elu(x) + 1
 
 
-def dense_kernel(q, k, v):
+def dense_kernel(q, k, v, feature_map=phi):
     """短窗口训练和数值验证使用显式下三角矩阵。"""
-    scores = (phi(q) @ phi(k).transpose(-2, -1)).tril()
+    scores = (feature_map(q) @ feature_map(k).transpose(-2, -1)).tril()
     return (scores @ v) / (scores.sum(-1, keepdim=True) + EPS)
 
 

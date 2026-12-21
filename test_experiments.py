@@ -21,3 +21,30 @@ class CopyTests(unittest.TestCase):
             self.assertEqual(y.shape, (2, SLOTS, CLASSES))
             y.square().mean().backward()
             self.assertTrue(all(torch.isfinite(p.grad).all() for p in model.parameters()))
+
+
+class FeatureMapTests(unittest.TestCase):
+    def test_maps_against_prefix_reference(self):
+        from attention import EPS, dense_kernel, phi
+        from torch.nn import functional as F
+
+        torch.manual_seed(17)
+        q, k, v = torch.randn(3, 2, 2, 7, 4, dtype=torch.float64)
+        for mapping in (phi, F.relu, F.softplus):
+            expected = []
+            for i in range(7):
+                weights = (mapping(q[:, :, i:i+1]) * mapping(k[:, :, :i+1])).sum(-1, keepdim=True)
+                expected.append((weights * v[:, :, :i+1]).sum(-2) / (weights.sum(-2) + EPS))
+            torch.testing.assert_close(dense_kernel(q, k, v, mapping), torch.stack(expected, dim=-2))
+
+    def test_zero_relu_and_model(self):
+        from attention import dense_kernel
+        from train import Model
+
+        x = -torch.ones(1, 1, 4, 4)
+        torch.testing.assert_close(dense_kernel(x, x, x, torch.relu), torch.zeros_like(x))
+        model = Model(65)
+        for method in ("relu", "softplus"):
+            model.zero_grad(set_to_none=True)
+            model(torch.arange(16).view(1, 16), method).square().mean().backward()
+            self.assertTrue(all(torch.isfinite(p.grad).all() for p in model.parameters()))

@@ -51,6 +51,9 @@ class Block(nn.Module):
             y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
         elif method == "kernel":
             y = dense_kernel(q, k, v)
+        elif method in ("relu", "softplus"):
+            mapping = F.relu if method == "relu" else F.softplus
+            y = dense_kernel(q, k, v, feature_map=mapping)
         elif method == "chunked":
             y = chunked_kernel(q, k, v, chunk_size=32)
         elif method == "recurrent":
@@ -87,6 +90,29 @@ def bpc(model, data, method):
     return torch.stack(losses).sum().item() / (len(windows) * T * math.log(2))
 
 
+def fit(method, args, vocab, train_ids, val, test):
+    torch.manual_seed(args.seed)
+    model = Model(vocab).to(args.device)
+    opt = torch.optim.AdamW(model.parameters(), lr=0.003)
+    generator = torch.Generator().manual_seed(args.seed)
+    starts = torch.randint(len(train_ids) - T, (args.steps, B, 1),
+                           generator=generator).to(args.device)
+    offsets = torch.arange(T + 1, device=args.device)
+    curve = {}
+    for i, start in enumerate(starts, 1):
+        batch = train_ids[start + offsets]
+        logits = model(batch[:, :-1], method)
+        loss = F.cross_entropy(logits.flatten(0, 1), batch[:, 1:].reshape(-1))
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        opt.step()
+        if i % max(1, args.steps // 5) == 0 or i == args.steps:
+            curve[i] = bpc(model, val, method)
+            print(method, i, curve[i], flush=True)
+    metrics = dict(validation_bpc=curve, test_bpc=bpc(model, test, method))
+    return model, metrics
+
+
 def train(args):
     vocab, train_ids, val, test = corpus(args.device)
     result = dict(steps=args.steps, seed=args.seed, device=args.device,
@@ -95,26 +121,8 @@ def train(args):
     if args.chunked:
         result["chunk_size"] = 32
     for method in (("chunked",) if args.chunked else ("softmax", "kernel")):
-        torch.manual_seed(args.seed)
-        model = Model(vocab).to(args.device)
+        model, metrics = fit(method, args, vocab, train_ids, val, test)
         result["parameters"] = sum(p.numel() for p in model.parameters())
-        opt = torch.optim.AdamW(model.parameters(), lr=0.003)
-        generator = torch.Generator().manual_seed(args.seed)
-        starts = torch.randint(len(train_ids) - T, (args.steps, B, 1),
-                               generator=generator).to(args.device)
-        offsets = torch.arange(T + 1, device=args.device)
-        curve = {}
-        for i, start in enumerate(starts, 1):
-            batch = train_ids[start + offsets]
-            logits = model(batch[:, :-1], method)
-            loss = F.cross_entropy(logits.flatten(0, 1), batch[:, 1:].reshape(-1))
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
-            if i % max(1, args.steps // 5) == 0 or i == args.steps:
-                curve[i] = bpc(model, val, method)
-                print(method, i, curve[i], flush=True)
-        metrics = dict(validation_bpc=curve, test_bpc=bpc(model, test, method))
         if method in ("kernel", "chunked"):
             sample = test[:T].unsqueeze(0)
             with torch.no_grad():
