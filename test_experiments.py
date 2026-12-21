@@ -110,6 +110,14 @@ class ProvenanceTests(unittest.TestCase):
             self.assertTrue(record["dirty"])
             self.assertEqual(record["untracked_python"], ["entry.py"])
             self.assertEqual(record["source_sha256"]["entry.py"], hashlib.sha256(b"pass").hexdigest())
+            self.assertEqual(record["source_sha256_lf"], record["source_sha256"])
+            expected = hashlib.sha256(b"a\nb\nc\n").hexdigest()
+            for data in (b"a\nb\nc\n", b"a\r\nb\r\nc\r\n", b"a\rb\nc\r\n"):
+                (root / "entry.py").write_bytes(data)
+                record = provenance(root)
+                self.assertEqual(record["source_sha256"]["entry.py"], hashlib.sha256(data).hexdigest())
+                self.assertEqual(record["source_sha256_lf"]["entry.py"], expected)
+                self.assertEqual(record["source_hash_policy"]["algorithm"], "SHA-256")
 
     def test_baseline_integrity(self):
         import tempfile

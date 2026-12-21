@@ -28,10 +28,17 @@ def git_info(root=ROOT):
 
 def provenance(root=ROOT):
     commit, dirty, untracked = git_info(root)
-    sources = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-               for p in sorted(root.glob("*.py"))}
+    sources, sources_lf = {}, {}
+    for path in sorted(root.glob("*.py")):
+        raw = path.read_bytes()
+        lf = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        sources[path.name] = hashlib.sha256(raw).hexdigest()
+        sources_lf[path.name] = hashlib.sha256(lf).hexdigest()
     return dict(commit=commit, dirty=dirty, untracked_python=untracked,
-                source_sha256=sources, started_utc=datetime.now(timezone.utc).isoformat(),
+                source_sha256=sources, source_sha256_lf=sources_lf,
+                source_hash_policy={"algorithm": "SHA-256", "source_sha256": "raw bytes",
+                                    "source_sha256_lf": "CRLF and CR to LF"},
+                started_utc=datetime.now(timezone.utc).isoformat(),
                 command=["python", Path(sys.argv[0]).name, *sys.argv[1:]],
                 python=platform.python_version(), system=platform.system(),
                 processor=platform.processor())
