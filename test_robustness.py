@@ -25,3 +25,15 @@ class NoiseTests(unittest.TestCase):
         test = {tuple(x) for x in make_batch(32, 256, torch.Generator().manual_seed(456))[2].tolist()}
         self.assertEqual(len(test), 256)
         self.assertFalse(train & test)
+
+
+class TimingTests(unittest.TestCase):
+    def test_pair_before_aggregation(self):
+        from stability import LENGTHS, summarize
+
+        runs = [[dict(history=n, softmax=[a]*3, linear=[b]*3) for n in LENGTHS]
+                for a, b in ((2, 1), (3, 6), (20, 4))]
+        runs[1].reverse()
+        for row in summarize(runs):
+            self.assertEqual(row["ratio_quartiles"], [1.25, 2, 3.5])
+            self.assertEqual(row["linear_wins"], 2)
