@@ -47,7 +47,7 @@ Tiny Shakespeare 共 1,115,394 个 ASCII 字符，词表大小为 65。按原文
 
 实测环境为 Windows、Intel Core i9-14900HX、Python 3.12.14、PyTorch 2.7.1+cpu，使用 FP32。字符语言模型训练（含消融及生成前重训）使用 4 个 CPU 线程，复制任务全程和所有测速均使用 1 个线程。无需预训练权重和 GPU。
 
-安装 [uv](https://github.com/astral-sh/uv) 后，从仓库根目录执行以下 PowerShell 命令。首次训练自动下载语料并核对 SHA-256。若无法联网，可按文末数据链接自行下载至 data/input.txt。
+安装 [Git](https://git-scm.com/) 和 [uv](https://github.com/astral-sh/uv) 后，从仓库根目录执行以下 PowerShell 命令。Git 用于记录代码版本和运行版本追溯测试，缺少 Git 时该项测试会跳过。首次训练自动下载语料并核对 SHA-256。若无法联网，可按文末数据链接自行下载至 data/input.txt。
 
 ~~~powershell
 uv venv --python 3.12
@@ -236,7 +236,8 @@ Softmax 续写
 
 ## 5. 参考资料与来源
 
-- Katharopoulos, Vyas, Pappas, Fleuret. [Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://arxiv.org/abs/2006.16236). ICML 2020。复现范围为论文的因果线性注意力组件。
-- 作者开源实现 [idiap/fast-transformers](https://github.com/idiap/fast-transformers)，[MIT 许可证](https://github.com/idiap/fast-transformers/blob/master/LICENSE)。参考其特征映射和因果计算方式，使用 PyTorch 独立实现，未直接引入该仓库的代码或预训练权重。
-- 语料来自 Andrej Karpathy 的 [char-rnn / Tiny Shakespeare](https://github.com/karpathy/char-rnn/tree/master/data/tinyshakespeare)，[原始文本](https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt)。仓库不分发数据集。
+- Katharopoulos, Vyas, Pappas, Fleuret. [Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://arxiv.org/abs/2006.16236). [ICML 2020 正式出版页](https://proceedings.mlr.press/v119/katharopoulos20a.html)。复现范围为论文的因果线性注意力组件。
+- 作者开源实现 [idiap/fast-transformers](https://github.com/idiap/fast-transformers)，[MIT 许可证](https://github.com/idiap/fast-transformers/blob/master/LICENSE)。参考其特征映射和因果计算方式，使用 PyTorch 独立实现，未直接引入该仓库的代码。所有训练均从随机初始化开始，未使用预训练模型。
+- 语料来自 Andrej Karpathy 的 [char-rnn / Tiny Shakespeare](https://github.com/karpathy/char-rnn/tree/master/data/tinyshakespeare)，[原始文本](https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt)。仅使用该目录中的文本，未使用 char-rnn 的训练代码。该目录未单列语料许可证，本仓库不分发数据集。
+- 环境管理工具 [uv](https://github.com/astral-sh/uv) 采用 [MIT](https://github.com/astral-sh/uv/blob/main/LICENSE-MIT) 或 [Apache-2.0](https://github.com/astral-sh/uv/blob/main/LICENSE-APACHE) 许可。版本管理工具 [Git](https://github.com/git/git) 采用 [GPL-2.0](https://github.com/git/git/blob/master/COPYING) 许可。
 - 运行依赖为 [PyTorch（BSD-3-Clause）](https://github.com/pytorch/pytorch/blob/v2.7.1/LICENSE)、[NumPy（BSD-3-Clause）](https://github.com/numpy/numpy/blob/v2.2.6/LICENSE.txt) 和 [Matplotlib（Matplotlib License）](https://matplotlib.org/stable/project/license.html)。版本见 [requirements.txt](requirements.txt)。
